@@ -21,6 +21,7 @@
     <div class="row-btn">
       <button class="small" data-act="howto">How to Play</button>
       <button class="small" data-act="settings">Settings</button>
+      <button id="adminMenuBtn" class="small" data-act="adminMenu">Admin</button>
     </div>
   </section>
 
@@ -80,6 +81,41 @@
     </div>
     <p id="lobbyInfo" class="status-msg"></p>
     <button class="danger" data-act="leaveOnline">Leave Room</button>
+  </section>
+
+  <!-- ADMIN LOGIN -->
+  <section id="adminLogin" class="screen">
+    <h2>Admin Login</h2>
+    <div class="panel">
+      <label class="field">
+        <span>Email Admin</span>
+        <input id="adminEmail" type="email" placeholder="admin@example.com">
+      </label>
+      <label class="field">
+        <span>Mật khẩu</span>
+        <input id="adminPass" type="password" placeholder="••••••••">
+      </label>
+      <button class="accent" data-act="loginAdmin">Đăng nhập Admin</button>
+      <p id="adminLoginMsg" class="status-msg"></p>
+    </div>
+    <button data-act="back">Main Menu</button>
+  </section>
+
+  <!-- ADMIN DASHBOARD -->
+  <section id="adminPanel" class="screen">
+    <h2>Admin Dashboard</h2>
+    <div class="row-btn">
+      <button id="adminTabRooms" class="small active" data-act="adminTabRooms">Phòng đấu</button>
+      <button id="adminTabMatches" class="small" data-act="adminTabMatches">Lịch sử trận</button>
+      <button id="adminTabUsers" class="small" data-act="adminTabUsers">Tài khoản &amp; Quyền</button>
+      <button class="small" data-act="adminRefresh">Làm mới</button>
+    </div>
+    <div id="adminBody" class="admin-box"></div>
+    <p id="adminPanelMsg" class="status-msg"></p>
+    <div class="row-btn">
+      <button class="small danger" data-act="logoutAdmin">Đăng xuất Admin</button>
+      <button class="small" data-act="back">Main Menu</button>
+    </div>
   </section>
 
   <!-- HOW TO PLAY -->
