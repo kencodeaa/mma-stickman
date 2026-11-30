@@ -1,8 +1,10 @@
 'use strict';
-/* Lớp giao tiếp Supabase: Anonymous Auth, Profiles, Rooms, RPC chống phòng đầy/người thứ 3, Match Results. */
+/* Lớp giao tiếp Supabase: Anonymous Auth, Admin Auth (RBAC), Rooms, Match Results & Admin Management. */
 const Supa = {
   client: null,
   user: null,
+  isAdmin: false,
+  adminProfile: null,
 
   isAvailable() {
     return Boolean(window.supabase && CONFIG.isSupabaseConfigured());
@@ -16,7 +18,6 @@ const Supa = {
     if (!CONFIG.isSupabaseConfigured()) {
       throw new Error('Chưa cấu hình SUPABASE_URL và SUPABASE_PUBLISHABLE_KEY trong file config.js.');
     }
-    // Dùng sessionStorage để mỗi tab trình duyệt có phiên ẩn danh riêng (tiện test 2 tab, F5 vẫn giữ phiên để reconnect)
     this.client = window.supabase.createClient(
       CONFIG.SUPABASE_URL,
       CONFIG.SUPABASE_PUBLISHABLE_KEY,
@@ -30,6 +31,69 @@ const Supa = {
       }
     );
     return this.client;
+  },
+
+  async restoreSession() {
+    if (!this.isAvailable()) return false;
+    const sb = this.init();
+    const { data } = await sb.auth.getSession();
+    const user = data?.session?.user || null;
+    this.user = user;
+    if (!user || user.is_anonymous) {
+      this.isAdmin = false;
+      this.adminProfile = null;
+      return false;
+    }
+    const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (prof?.role === 'admin') {
+      this.isAdmin = true;
+      this.adminProfile = prof;
+      return true;
+    }
+    this.isAdmin = false;
+    this.adminProfile = null;
+    return false;
+  },
+
+  async loginAdmin(email, password) {
+    const sb = this.init();
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      throw new Error('Vui lòng nhập đầy đủ Email và Mật khẩu.');
+    }
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: cleanEmail,
+      password
+    });
+    if (error) throw new Error('Đăng nhập thất bại: ' + error.message);
+
+    const user = data.user;
+    const { data: prof, error: pErr } = await sb
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (pErr || prof?.role !== 'admin') {
+      await sb.auth.signOut();
+      this.user = null;
+      this.isAdmin = false;
+      this.adminProfile = null;
+      throw new Error('Tài khoản này chưa được cấp quyền Admin.');
+    }
+
+    this.user = user;
+    this.isAdmin = true;
+    this.adminProfile = prof;
+    return prof;
+  },
+
+  async logoutAdmin() {
+    if (!this.client) return;
+    await this.client.auth.signOut();
+    this.user = null;
+    this.isAdmin = false;
+    this.adminProfile = null;
   },
 
   async ensureAuth(displayName) {
@@ -51,10 +115,9 @@ const Supa = {
     }
 
     this.user = user;
-    // Cập nhật hồ sơ người chơi
-    const { error: pErr } = await sb
-      .from('profiles')
-      .upsert({ id: user.id, display_name: cleanName }, { onConflict: 'id' });
+    const payload = { id: user.id, display_name: cleanName };
+    if (user.email) payload.email = user.email;
+    const { error: pErr } = await sb.from('profiles').upsert(payload, { onConflict: 'id' });
     if (pErr) console.warn('[Supa] Upsert profile warning:', pErr.message);
 
     return { user, name: cleanName };
@@ -166,5 +229,69 @@ const Supa = {
       .eq('match_seq', matchSeq)
       .maybeSingle();
     return data || null;
+  },
+
+  /* === API DÀNH RIÊNG CHO ADMIN === */
+  async adminListRooms() {
+    const sb = this.init();
+    const { data, error } = await sb
+      .from('rooms')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async adminCloseRoom(roomId) {
+    const sb = this.init();
+    const { error } = await sb
+      .from('rooms')
+      .update({ status: 'closed', host_ready: false, guest_ready: false })
+      .eq('id', roomId);
+    if (error) throw new Error(error.message);
+  },
+
+  async adminDeleteRoom(roomId) {
+    const sb = this.init();
+    const { error } = await sb.from('rooms').delete().eq('id', roomId);
+    if (error) throw new Error(error.message);
+  },
+
+  async adminListMatches() {
+    const sb = this.init();
+    const { data, error } = await sb
+      .from('match_results')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async adminDeleteMatch(matchId) {
+    const sb = this.init();
+    const { error } = await sb.from('match_results').delete().eq('id', matchId);
+    if (error) throw new Error(error.message);
+  },
+
+  async adminListProfiles() {
+    const sb = this.init();
+    const { data, error } = await sb
+      .from('profiles')
+      .select('*')
+      .order('updated_at', { ascending: false })
+      .limit(40);
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async adminSetRole(targetUserId, newRole) {
+    const sb = this.init();
+    const { error } = await sb
+      .from('profiles')
+      .update({ role: newRole })
+      .eq('id', targetUserId);
+    if (error) throw new Error(error.message);
   }
 };
