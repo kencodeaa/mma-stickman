@@ -4,6 +4,7 @@ const KEY_ACTIONS = [
   ['left', 'Di chuyển trái'],
   ['right', 'Di chuyển phải'],
   ['sprint', 'Chạy nhanh (Sprint)'],
+  ['slip', 'Né đòn & phản công (Slip)'],
   ['takedown', 'Takedown / Thoát vật'],
   ['knee', 'Jumping Knee'],
   ['jab', 'Jab'],
@@ -71,7 +72,6 @@ const UI = {
     if (!Net.active || !Net.room) return;
     document.getElementById('lobbyCode').textContent = Net.room.code;
 
-    // Host slot
     document.getElementById('lobbyHostName').textContent =
       (Net.room.host_name || 'HOST') + (Net.isHost() ? ' (YOU)' : '');
     const hs = document.getElementById('lobbyHostStatus');
@@ -81,7 +81,6 @@ const UI = {
     hr.textContent = Net.hostReady ? 'Ready' : 'Not Ready';
     hr.className = 'badge ' + (Net.hostReady ? 'ready' : 'wait');
 
-    // Guest slot
     const hasGuest = Boolean(Net.room.guest_name && Net.guestOnline);
     document.getElementById('lobbyGuestName').textContent =
       hasGuest ? Net.room.guest_name + (Net.isGuest() ? ' (YOU)' : '') : 'Đang chờ đối thủ...';
@@ -92,7 +91,6 @@ const UI = {
     gr.textContent = Net.guestReady ? 'Ready' : 'Not Ready';
     gr.className = 'badge ' + (Net.guestReady ? 'ready' : 'wait');
 
-    // Cài đặt trận đấu chỉ Host chỉnh
     const opts = document.getElementById('lobbySettingsRow');
     opts.classList.toggle('hidden', !Net.isHost());
     if (Net.room.settings) {
@@ -223,6 +221,10 @@ const UI = {
         font(14);
         ctx.fillStyle = '#ff5252';
         ctx.fillText('GASSED', left ? x : x + 500, 100);
+      } else if (f.counterT > 0) {
+        font(14);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('COUNTER READY', left ? x : x + 500, 100);
       } else if (f.sprinting) {
         font(13);
         ctx.fillStyle = '#5ea0ff';
@@ -236,7 +238,6 @@ const UI = {
       }
     }
 
-    // Đồng hồ & Round ở giữa
     ctx.fillStyle = 'rgba(0,0,0,.68)';
     ctx.fillRect(565, 12, 150, 74);
     ctx.textAlign = 'center';
@@ -249,7 +250,6 @@ const UI = {
     ctx.fillStyle = '#fff';
     ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 640, 70);
 
-    // Trạng thái kết nối Online trên HUD
     if (G.mode === 'online' && Net.active) {
       const ok = Net.connState === 'connected' && Net.peerOnline();
       const label = ok
@@ -262,7 +262,6 @@ const UI = {
       ctx.fillText(label, 640, 105);
     }
 
-    // Gợi ý Ground Fighting theo đúng võ sĩ của người chơi hiện tại
     const targetF = G.mode === 'local' ? null : localF;
     if (targetF) {
       if (targetF.state === 'bottom') {
@@ -285,7 +284,6 @@ const UI = {
       }
     }
 
-    // Banner lớn (ROUND 1, FIGHT!, KNOCKDOWN!, K.O.!)
     if (G.banner) {
       const b = G.banner;
       const k = Math.min(1, (b.max - b.t) / .15);
