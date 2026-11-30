@@ -1,5 +1,5 @@
 'use strict';
-/* Game Loop trung tâm: điều phối Player vs AI (offline), Local 2P, Online Host & Online Client, Key Bindings và FX. */
+/* Game Loop trung tâm: Player vs AI (offline), Local 2P, Online Host/Client, Key Bindings, Slip & FX. */
 (() => {
   const cv = document.getElementById('game');
   const ctx = cv.getContext('2d');
@@ -15,8 +15,8 @@
   });
 
   const DEFAULT_BINDS = {
-    p1: { left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', takedown: 'KeyS', knee: 'Space', jab: 'KeyJ', cross: 'KeyK', upL: 'KeyI', upR: 'KeyL' },
-    p2: { left: 'ArrowLeft', right: 'ArrowRight', sprint: 'ShiftRight', takedown: 'ArrowDown', knee: 'ArrowUp', jab: 'Numpad1', cross: 'Numpad2', upL: 'Numpad4', upR: 'Numpad5' }
+    p1: { left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', slip: 'KeyW', takedown: 'KeyS', knee: 'Space', jab: 'KeyJ', cross: 'KeyK', upL: 'KeyI', upR: 'KeyL' },
+    p2: { left: 'ArrowLeft', right: 'ArrowRight', sprint: 'ShiftRight', slip: 'Numpad0', takedown: 'ArrowDown', knee: 'ArrowUp', jab: 'Numpad1', cross: 'Numpad2', upL: 'Numpad4', upR: 'Numpad5' }
   };
 
   const S = {
@@ -40,8 +40,8 @@
 
   const G = window.G = {
     arena, P, E, S,
-    mode: 'ai',          // 'ai' | 'local' | 'online'
-    phase: 'menu',       // 'menu' | 'intro' | 'fight' | 'rest' | 'ko' | 'end'
+    mode: 'ai',
+    phase: 'menu',
     paused: false,
     round: 1,
     time: 60,
@@ -98,7 +98,6 @@
     }
   };
 
-  /* Phát hiệu ứng cục bộ và tự động gửi kèm snapshot cho Client nếu đang là Host */
   G.emitFx = (ev, fromNetwork = false) => {
     if (!fromNetwork && G.mode === 'online' && Net.isHost()) {
       Net.pushFx(ev);
@@ -310,12 +309,12 @@
     if (p.e > 0 && E.state === 'bottom') E.escape += p.e;
     if (Array.isArray(p.a)) {
       for (const mv of p.a) {
-        if (MOVES[mv]) E.buffer(mv);
+        if (mv === 'slip') E.slip(G);
+        else if (MOVES[mv]) E.buffer(mv);
       }
     }
   };
 
-  /* Kết nối các callback của Multiplayer */
   Net.onLobbyChange = () => {
     UI.updateLobby();
     if (G.phase === 'end') UI.updateResultOnline();
@@ -359,7 +358,6 @@
     UI.setOnlineStatus(reason, 'err');
   };
 
-  /* Điều hướng nút bấm */
   G.action = async (a) => {
     Snd.init();
     Snd.click();
@@ -440,7 +438,7 @@
         if (G.mode === 'online' && Net.active) Net.voteRematch();
         else G.startMatch(G.mode);
         break;
-      case 'diff': cyc('diff', ['easy', 'normal', 'hard']); break;
+      case 'diff': cyc('diff', ['easy', 'normal', 'hard', 'master']); break;
       case 'sound': S.sound = !S.sound; save(); break;
       case 'music': S.music = !S.music; save(); if (S.music && G.phase === 'menu') Snd.startMenuMusic(); break;
       case 'rtime': cyc('rtime', [45, 60, 90]); break;
@@ -500,7 +498,6 @@
     if (b) G.action(b.dataset.act);
   });
 
-  /* Hệ thống đầu vào hỗ trợ Custom Key Bindings cho P1 & P2 */
   const keys = {};
   const ATTACK_ACTIONS = ['jab', 'cross', 'upL', 'upR', 'knee', 'takedown'];
 
@@ -519,7 +516,6 @@
   addEventListener('keydown', e => {
     const k = e.code;
 
-    // Đang gán phím mới trong Settings -> Key Bindings
     if (UI.listeningKey) {
       e.preventDefault();
       if (k !== 'Escape') {
@@ -531,7 +527,6 @@
       return;
     }
 
-    // Không chặn phím khi đang gõ tên hoặc mã phòng trong ô input
     if (document.activeElement && document.activeElement.tagName === 'INPUT') {
       if (k === 'Enter' && document.activeElement.id === 'roomCodeInput') G.action('joinRoom');
       return;
@@ -550,30 +545,35 @@
     if (G.mode === 'local') {
       const a1 = findBoundAction(k, 'p1');
       if (a1) {
-        if (P.state === 'bottom' && (a1 === 'left' || a1 === 'right' || a1 === 'takedown')) P.escape++;
+        if (P.state === 'bottom' && (a1 === 'left' || a1 === 'right' || a1 === 'takedown' || a1 === 'slip')) P.escape++;
+        else if (a1 === 'slip') P.slip(G);
         else if (ATTACK_ACTIONS.includes(a1)) P.buffer(a1);
       }
       const a2 = findBoundAction(k, 'p2');
       if (a2) {
-        if (E.state === 'bottom' && (a2 === 'left' || a2 === 'right' || a2 === 'takedown')) E.escape++;
+        if (E.state === 'bottom' && (a2 === 'left' || a2 === 'right' || a2 === 'takedown' || a2 === 'slip')) E.escape++;
+        else if (a2 === 'slip') E.slip(G);
         else if (ATTACK_ACTIONS.includes(a2)) E.buffer(a2);
       }
       return;
     }
 
-    // Chế độ AI và Online: người chơi dùng được cả bộ phím P1 hoặc P2 tùy thích
     const act = findBoundAction(k, 'p1') || findBoundAction(k, 'p2');
     if (!act) return;
 
     if (G.mode === 'online' && Net.isGuest()) {
-      if (E.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown')) {
+      if (E.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown' || act === 'slip')) {
         Net.queueClientEscape();
+      } else if (act === 'slip') {
+        Net.queueClientAction('slip');
       } else if (ATTACK_ACTIONS.includes(act)) {
         Net.queueClientAction(act);
       }
     } else {
-      if (P.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown')) {
+      if (P.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown' || act === 'slip')) {
         P.escape++;
+      } else if (act === 'slip') {
+        P.slip(G);
       } else if (ATTACK_ACTIONS.includes(act)) {
         P.buffer(act);
       }
@@ -603,7 +603,6 @@
     };
   }
 
-  /* Tách hai võ sĩ để không đi xuyên qua nhau hay xuyên hàng rào */
   function separate() {
     const bad = s => s === 'top' || s === 'bottom' || s === 'down' || s === 'ko';
     if (bad(P.state) || bad(E.state)) return;
@@ -688,7 +687,6 @@
     arena.update(rdt, [P, E]);
     for (const f of [P, E]) f.trail = Math.max(f.hp, f.trail - 30 * rdt);
 
-    // Nếu KO đã chạy hết mà Client chưa nhận gói match_end -> tự kiểm tra bảng match_results
     if (G.phase === 'ko') {
       G.koT = Math.max(0, G.koT - rdt);
       if (G.koT <= 0) {
@@ -725,7 +723,6 @@
         stepAuthoritative(dt, rdt);
       }
 
-      // Cập nhật hạt tia lửa, bụi sàn, chữ pop-up và rung camera
       for (const s of G.sparks) { s.x += s.vx * rdt; s.y += s.vy * rdt; s.life -= rdt; }
       G.sparks = G.sparks.filter(s => s.life > 0);
 
@@ -752,7 +749,6 @@
     ctx.save();
     ctx.translate(-arena.camX, 0);
 
-    // Hiệu ứng bụi chân & va chạm sàn
     for (const d of G.dusts) {
       ctx.globalAlpha = Math.max(0, (d.life / d.max) * .35);
       ctx.fillStyle = '#c9d1e0';
@@ -765,7 +761,6 @@
     const order = P.state === 'bottom' || E.state === 'top' ? [P, E] : [E, P];
     for (const f of order) f.render(ctx);
 
-    // Tia lửa trúng đòn
     ctx.strokeStyle = '#ffe9a0';
     ctx.lineWidth = 3;
     for (const s of G.sparks) {
@@ -776,7 +771,6 @@
       ctx.stroke();
     }
 
-    // Chữ hiệu ứng combat
     ctx.globalAlpha = 1;
     ctx.textAlign = 'center';
     ctx.font = "900 20px Impact,'Arial Black',sans-serif";
