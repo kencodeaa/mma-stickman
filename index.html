@@ -89,15 +89,17 @@
       <table>
         <thead><tr><th colspan="2">Player 1 (mặc định)</th></tr></thead>
         <tr><td>A / D</td><td>Di chuyển trái / phải (giữ lùi để đỡ, giữ tiến để chạy nhanh)</td></tr>
+        <tr><td>W</td><td>Slip — lách đầu né đòn &amp; kích hoạt phản công (+25% sát thương)</td></tr>
         <tr><td>Left Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
         <tr><td>J / K</td><td>Jab / Cross</td></tr>
         <tr><td>I / L</td><td>Left / Right Uppercut</td></tr>
         <tr><td>SPACE</td><td>Jumping Knee</td></tr>
-        <tr><td>S</td><td>Takedown (bấm liên tục A/D/S để thoát vật)</td></tr>
+        <tr><td>S</td><td>Takedown (bấm liên tục W/A/S/D để thoát vật)</td></tr>
       </table>
       <table>
         <thead><tr><th colspan="2">Player 2 (Local 2P / tùy chọn)</th></tr></thead>
         <tr><td>← / →</td><td>Di chuyển trái / phải</td></tr>
+        <tr><td>Numpad 0</td><td>Slip — lách đầu né đòn &amp; phản công</td></tr>
         <tr><td>Right Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
         <tr><td>Numpad 1 / 2</td><td>Jab / Cross</td></tr>
         <tr><td>Numpad 4 / 5</td><td>Left / Right Uppercut</td></tr>
@@ -105,7 +107,7 @@
         <tr><td>↓</td><td>Takedown / thoát vật</td></tr>
       </table>
     </div>
-    <p class="note">Khi đang đè trên (Ground &amp; Pound): bấm phím đánh để đấm. Đánh trúng để nối combo. Stamina dưới 15% sẽ bị GASSED (chậm &amp; yếu). Ngã 3 lần trong trận là TKO. Có thể đổi phím trong Settings → Key Bindings.</p>
+    <p class="note">Né trúng đòn bằng Slip (W) sẽ kích hoạt COUNTER READY giúp cú đánh tiếp theo ra nhanh và mạnh hơn. Có thể đổi phím trong Settings → Key Bindings.</p>
     <button data-act="back">Back</button>
   </section>
 
@@ -175,7 +177,6 @@
   </div>
 </div>
 
-<!-- Supabase SDK: nếu mất mạng, chế độ Player vs AI vẫn chạy bình thường -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="audio.js"></script>
