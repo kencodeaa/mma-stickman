@@ -183,6 +183,73 @@
     G.emitFx({ type: 'snd', name: 'bell', n: 3 });
   };
 
+  /* Quyền năng Admin (phím R): dịch chuyển áp sát và đấm mất 50 HP (nửa thanh máu) */
+  G.adminStrike = (att, def) => {
+    if (G.phase !== 'fight' || !att || !def) return;
+    if (att.state === 'ko' || def.state === 'ko' || def.hp <= 0) return;
+    if (att._lastAdminTs && performance.now() - att._lastAdminTs < 450) return;
+    att._lastAdminTs = performance.now();
+
+    // Khói bụi tại vị trí cũ trước khi biến mất
+    G.emitFx({ type: 'dust', x: att.x, y: att.floor, dir: att.f, count: 10 });
+
+    // Nếu đang ở tư thế vật dưới sàn thì tách đứng dậy gọn gàng
+    if (def.state === 'top' || def.state === 'bottom') {
+      def.state = 'idle';
+      def.yOff = 0;
+      def.escape = 0;
+    }
+
+    // Dịch chuyển ngay sát mặt đối thủ (giữ trong ranh giới lồng bát giác)
+    const side = att.x <= def.x ? -1 : 1;
+    att.x = arena.clampX(def.x + side * 62);
+    att.f = def.x >= att.x ? 1 : -1;
+    att.yOff = 0;
+    att.vx = 0;
+    att.ret = 'idle';
+    att.state = 'attack';
+    att.move = 'upR';
+    att.at = MOVES.upR.su;
+    att.hitDone = true;
+    att.landed = true;
+    att.combo++;
+    att.comboT = 1.6;
+
+    // Trừ đúng 50 máu (nửa thanh máu)
+    const dmg = 50;
+    def.hp = Math.max(0, def.hp - dmg);
+    def.flash = .16;
+
+    G.emitFx({ type: 'dust', x: att.x, y: att.floor, dir: -att.f, count: 12 });
+    G.emitFx({
+      type: 'hit',
+      x: def.x - att.f * 8,
+      y: def.floor - 135,
+      dmg,
+      guard: false,
+      hitStop: .11,
+      shake: 18
+    });
+    G.emitFx({
+      type: 'pop',
+      text: 'ADMIN TELEPORT! -50',
+      x: def.x,
+      y: def.floor - 215,
+      col: '#ffd23f'
+    });
+
+    if (def.hp <= 0) {
+      G.ko(def, att, 'KO');
+    } else {
+      def.state = 'hit';
+      def.t = 0;
+      def.stun = .45;
+      def.vx = att.f * 420;
+      def.yOff = 0;
+      def.move = null;
+    }
+  };
+
   function showResultScreen(winnerSide, how) {
     G.phase = 'end';
     G.paused = false;
@@ -309,7 +376,8 @@
     if (p.e > 0 && E.state === 'bottom') E.escape += p.e;
     if (Array.isArray(p.a)) {
       for (const mv of p.a) {
-        if (mv === 'slip') E.slip(G);
+        if (mv === 'adminSmash') G.adminStrike(E, P);
+        else if (mv === 'slip') E.slip(G);
         else if (MOVES[mv]) E.buffer(mv);
       }
     }
@@ -618,7 +686,7 @@
       return;
     }
 
-    if (isGameKey(k)) e.preventDefault();
+    if (isGameKey(k) || (Supa.isAdmin && k === 'KeyR')) e.preventDefault();
     if (k === 'Escape' || k === 'KeyP') {
       if (!e.repeat) G.togglePause();
       return;
@@ -627,6 +695,16 @@
     keys[k] = true;
     if (e.repeat || G.phase !== 'fight') return;
     if (G.paused && G.mode !== 'online') return;
+
+    // Phím R đặc quyền Admin: dịch chuyển áp sát + đấm mất 50 HP
+    if (k === 'KeyR' && Supa.isAdmin) {
+      if (G.mode === 'online' && Net.isGuest()) {
+        Net.queueClientAction('adminSmash');
+      } else {
+        G.adminStrike(P, E);
+      }
+      return;
+    }
 
     if (G.mode === 'local') {
       const a1 = findBoundAction(k, 'p1');
