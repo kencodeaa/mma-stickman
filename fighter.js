@@ -1,5 +1,5 @@
 'use strict';
-/* Fighter: Stickman procedural với di chuyển tốc độ cao, Slip né đòn phản công và đồng bộ Online. */
+/* Fighter 2.5D: Stickman procedural di chuyển tự do 8 hướng quanh lồng bát giác, Slip né phản công & đồng bộ Online. */
 const KEYS = ['lean', 'thighF', 'shinF', 'thighB', 'shinB', 'armF', 'foreF', 'armB', 'foreB', 'rot'];
 const IDLE = { lean: .10, thighF: .40, shinF: .05, thighB: -.45, shinB: -.10, armF: .55, foreF: 2.55, armB: .35, foreB: 2.75, rot: 0 };
 const BASE = {
@@ -14,16 +14,17 @@ const BASE = {
 };
 BASE.ko = BASE.down;
 
-// Thông số di chuyển tốc độ cao, phản hồi tức thì, độc lập FPS
 const MOVE_CFG = {
-  WALK_FWD: 430,      // Đi tiến nhanh & linh hoạt (~2.2x bản gốc)
-  WALK_BACK: 365,     // Đi lùi/thủ cơ động
-  SPRINT_SPD: 585,    // Chạy bứt tốc áp sát
-  GASSED_SPD: 275,    // Tốc độ khi hết stamina (< 15%)
-  SPRINT_DELAY: 0.24, // Giữ phím tiến 0.24s tự động bứt tốc
-  ACCEL: 4400,        // Gia tốc đạt tốc độ tối đa trong ~0.09s
-  TURN_ACCEL: 7600,   // Đảo hướng tức thì không độ trễ
-  DECEL: 6400         // Phanh gọn khi thả phím, không trượt sàn
+  WALK_FWD: 430,
+  WALK_BACK: 365,
+  STRAFE_SPD: 395,
+  SPRINT_SPD: 585,
+  GASSED_SPD: 275,
+  DEPTH_SCALE: 0.68,
+  SPRINT_DELAY: 0.24,
+  ACCEL: 4400,
+  TURN_ACCEL: 7600,
+  DECEL: 6400
 };
 
 function moveToward(cur, target, maxDelta) {
@@ -38,22 +39,23 @@ class Fighter {
     this.name = o.name;
     this.color = o.color;
     this.trunks = o.trunks;
-    this.floor = o.floor;
     this.L = { th: 46, sh: 46, torso: 62, up: 30, fo: 30 };
     this.pose = { ...IDLE };
     this.vel = {};
     for (const k of KEYS) this.vel[k] = 0;
     this.seed = o.seed ?? (this.id === 'p1' ? 1.1 : 3.7);
-    this.cmd = { move: 0, sprint: false, buf: null };
+    this.cmd = { mx: 0, my: 0, sprint: false, buf: null };
     this.need = 8;
     this.netTarget = null;
-    this.reset(o.x, o.f, true);
+    this.reset(o.x, o.y ?? 490, o.f, true);
   }
 
-  reset(x, f, full) {
+  reset(x, y, f, full) {
     this.x = x;
+    this.y = y;
     this.f = f;
     this.vx = 0;
+    this.vy = 0;
     this.yOff = 0;
     this.state = 'idle';
     this.t = 0;
@@ -83,7 +85,8 @@ class Fighter {
     this.guard = false;
     this.flash = 0;
     this.cmd.buf = null;
-    this.cmd.move = 0;
+    this.cmd.mx = 0;
+    this.cmd.my = 0;
     this.cmd.sprint = false;
     this.netTarget = null;
   }
@@ -95,17 +98,17 @@ class Fighter {
   dash(G) {
     this.state = 'dash';
     this.t = 0;
-    this.vx = -this.f * 560;
+    this.vx = -this.f * 540;
+    this.vy = 0;
     this.inv = .22;
     this.sta = Math.max(0, this.sta - 6);
-    if (G) G.emitFx({ type: 'dust', x: this.x, y: this.floor, dir: this.f, count: 5 });
+    if (G) G.emitFx({ type: 'dust', x: this.x, y: this.y, dir: this.f, count: 5 });
   }
 
-  /* Đòn Slip: lách đầu né đòn đánh & mở cửa sổ phản công */
+  /* Slip: lách đầu & bước ngang né đòn, mở cửa sổ phản công */
   slip(G) {
     if (this.slipCd > 0) return false;
     if (this.state === 'attack') {
-      // Cho phép hủy phần thu tay của Jab để lách né nhanh
       const m = MOVES[this.move];
       if (!(this.move === 'jab' && m && this.at >= m.su + m.ac + .02)) return false;
       this.yOff = 0;
@@ -117,13 +120,23 @@ class Fighter {
     this.move = null;
     this.sprinting = false;
     this.runT = 0;
-    const stepDir = this.cmd.move || this.f;
-    this.vx = stepDir * 165;
+
+    const len = Math.hypot(this.cmd.mx, this.cmd.my);
+    if (len > 0) {
+      this.vx = (this.cmd.mx / len) * 190;
+      this.vy = (this.cmd.my / len) * 150;
+    } else {
+      // Nếu không giữ hướng, tự động lách ngang sang một bên
+      const side = Math.random() < 0.5 ? 1 : -1;
+      this.vx = this.f * 90;
+      this.vy = side * 145;
+    }
+
     this.sta = Math.max(0, this.sta - 5.5);
     this.slipCd = .46;
     if (G) {
       G.emitFx({ type: 'snd', name: 'whoosh' });
-      G.emitFx({ type: 'dust', x: this.x, y: this.floor, dir: -stepDir, count: 4 });
+      G.emitFx({ type: 'dust', x: this.x, y: this.y, dir: -Math.sign(this.vx || this.f), count: 4 });
     }
     return true;
   }
@@ -136,12 +149,12 @@ class Fighter {
     this.counterT = .65;
     this.sta = Math.min(100, this.sta + 6);
     if (G) {
-      G.emitFx({ type: 'pop', text: 'SLIP!', x: this.x, y: this.floor - 205, col: '#38bdf8' });
+      G.emitFx({ type: 'pop', text: 'SLIP!', x: this.x, y: this.y - 205, col: '#38bdf8' });
       G.emitFx({ type: 'snd', name: 'whoosh' });
     }
   }
 
-  startMove(n, G) {
+  startMove(n, opp, G) {
     const top = this.state === 'top';
     const fromSlip = this.state === 'slip' && this.t >= .08;
     if (this.state !== 'idle' && !top && !fromSlip) return;
@@ -164,7 +177,14 @@ class Fighter {
     this.sprinting = false;
     this.runT = 0;
 
-    // Nếu vừa né đòn thành công (Counter), đòn đánh ra nhanh hơn & uy lực hơn
+    // Căn nhẹ theo chiều sâu khi lao đòn Jumping Knee / Takedown
+    if (m.lunge && opp) {
+      const dy = opp.y - this.y;
+      this.lungeVy = Math.max(-160, Math.min(160, dy * 3.5));
+    } else {
+      this.lungeVy = 0;
+    }
+
     if (this.counterT > 0 && n !== 'takedown' && n !== 'gnp') {
       this.counterBonus = true;
       this.counterT = 0;
@@ -193,6 +213,7 @@ class Fighter {
     }
     if (m.lunge && this.at < m.su + m.ac) {
       this.vx += (this.f * m.lunge - this.vx) * Math.min(1, dt * 16);
+      this.vy += ((this.lungeVy || 0) - this.vy) * Math.min(1, dt * 12);
       this.lunging = true;
     }
     if (act && !this.hitDone) Combat.tryHit(this, opp, G);
@@ -203,7 +224,7 @@ class Fighter {
       this.yOff = 0;
       this.state = this.ret;
       this.cdT = 0;
-      this.startMove(n, G);
+      this.startMove(n, opp, G);
       return;
     }
     if (this.at >= total) {
@@ -235,54 +256,72 @@ class Fighter {
     switch (s) {
       case 'idle': {
         if (Math.abs(opp.x - this.x) > 6) this.f = opp.x >= this.x ? 1 : -1;
-        const dir = c.move;
-        const forward = dir !== 0 && dir === this.f;
-        const away = dir !== 0 && dir === -this.f;
+
+        // Chuẩn hóa vector di chuyển 8 hướng
+        const len = Math.hypot(c.mx, c.my);
+        const nx = len > 0 ? c.mx / len : 0;
+        const ny = len > 0 ? c.my / len : 0;
+
+        const dotFwd = nx * this.f;
+        const forward = len > 0 && dotFwd > 0.25;
+        const away = len > 0 && dotFwd < -0.25;
         this.guard = away;
 
         this.runT = forward ? this.runT + dt : 0;
         const wantsSprint = forward && !gas && (c.sprint || this.runT >= MOVE_CFG.SPRINT_DELAY);
         this.sprinting = wantsSprint;
 
-        let targetSp = 0;
-        if (dir !== 0) {
-          if (gas) targetSp = MOVE_CFG.GASSED_SPD * (away ? .85 : 1);
-          else if (wantsSprint) targetSp = MOVE_CFG.SPRINT_SPD;
-          else targetSp = away ? MOVE_CFG.WALK_BACK : MOVE_CFG.WALK_FWD;
+        let baseSp = 0;
+        if (len > 0) {
+          if (gas) baseSp = MOVE_CFG.GASSED_SPD * (away ? .85 : 1);
+          else if (wantsSprint) baseSp = MOVE_CFG.SPRINT_SPD;
+          else if (away) baseSp = MOVE_CFG.WALK_BACK;
+          else if (forward) baseSp = MOVE_CFG.WALK_FWD;
+          else baseSp = MOVE_CFG.STRAFE_SPD;
         }
-        const targetVx = dir * targetSp;
 
-        const reversing = dir !== 0 && Math.abs(this.vx) > 40 && Math.sign(this.vx) !== dir;
-        if (reversing && Math.abs(this.vx) > 200) {
-          G.emitFx({ type: 'dust', x: this.x, y: this.floor, dir: Math.sign(this.vx), count: 3 });
+        const targetVx = nx * baseSp;
+        const targetVy = ny * baseSp * MOVE_CFG.DEPTH_SCALE;
+
+        const revX = nx !== 0 && Math.abs(this.vx) > 40 && Math.sign(this.vx) !== Math.sign(nx);
+        const revY = ny !== 0 && Math.abs(this.vy) > 30 && Math.sign(this.vy) !== Math.sign(ny);
+        if ((revX || revY) && Math.hypot(this.vx, this.vy) > 210) {
+          G.emitFx({ type: 'dust', x: this.x, y: this.y, dir: Math.sign(this.vx), count: 3 });
         }
-        const rate = dir === 0 ? MOVE_CFG.DECEL : reversing ? MOVE_CFG.TURN_ACCEL : MOVE_CFG.ACCEL;
-        this.vx = moveToward(this.vx, targetVx, rate * dt);
-        if (dir === 0 && Math.abs(this.vx) < 8) this.vx = 0;
 
-        // Đồng bộ chu kỳ bước chân theo quãng đường di chuyển
+        const rateX = nx === 0 ? MOVE_CFG.DECEL : revX ? MOVE_CFG.TURN_ACCEL : MOVE_CFG.ACCEL;
+        const rateY = (ny === 0 ? MOVE_CFG.DECEL : revY ? MOVE_CFG.TURN_ACCEL : MOVE_CFG.ACCEL) * MOVE_CFG.DEPTH_SCALE;
+        this.vx = moveToward(this.vx, targetVx, rateX * dt);
+        this.vy = moveToward(this.vy, targetVy, rateY * dt);
+        if (nx === 0 && Math.abs(this.vx) < 8) this.vx = 0;
+        if (ny === 0 && Math.abs(this.vy) < 6) this.vy = 0;
+
+        // Đồng bộ bước chân theo tốc độ thực tế trên mặt sàn
+        const planarSp = Math.hypot(this.vx, this.vy / MOVE_CFG.DEPTH_SCALE);
+        const moveSign = Math.abs(this.vx) > 20 ? Math.sign(this.vx * this.f) : 1;
         const prevStep = Math.floor(this.phase / Math.PI);
         const strideK = wantsSprint ? 0.024 : 0.036;
-        this.phase += (this.vx * this.f) * dt * strideK;
+        this.phase += planarSp * moveSign * dt * strideK;
         const curStep = Math.floor(this.phase / Math.PI);
-        if (Math.abs(this.vx) > 110 && prevStep !== curStep) {
-          G.emitFx({ type: 'step', x: this.x, y: this.floor, dir: -Math.sign(this.vx), fast: wantsSprint });
+        if (planarSp > 110 && prevStep !== curStep) {
+          G.emitFx({ type: 'step', x: this.x, y: this.y, dir: -Math.sign(this.vx || this.f), fast: wantsSprint });
         }
 
         if (wantsSprint) {
           this.sta = Math.max(0, this.sta - 4.2 * dt);
         } else {
-          this.sta = Math.min(100, this.sta + (dir ? 10.5 : 17.5) * dt);
+          this.sta = Math.min(100, this.sta + (len > 0 ? 10.5 : 17.5) * dt);
         }
 
-        if (c.buf) this.startMove(c.buf.n, G);
+        if (c.buf) this.startMove(c.buf.n, opp, G);
         break;
       }
       case 'slip':
         if (Math.abs(opp.x - this.x) > 6) this.f = opp.x >= this.x ? 1 : -1;
         this.vx *= Math.exp(-10 * dt);
+        this.vy *= Math.exp(-10 * dt);
         if (c.buf && this.t >= .09) {
-          this.startMove(c.buf.n, G);
+          this.startMove(c.buf.n, opp, G);
           break;
         }
         if (this.t >= .28) {
@@ -313,8 +352,9 @@ class Fighter {
       case 'top':
         this.sprinting = false;
         this.x += (this.tx - this.x) * Math.min(1, dt * 10);
+        this.y += ((this.ty ?? this.y) - this.y) * Math.min(1, dt * 10);
         this.sta = Math.min(100, this.sta + 5 * dt);
-        if (c.buf) this.startMove(c.buf.n, G);
+        if (c.buf) this.startMove(c.buf.n, opp, G);
         if (this.t > 7 || opp.state !== 'bottom') G.release(this, opp);
         break;
       case 'bottom':
@@ -331,19 +371,24 @@ class Fighter {
 
     if (this.state === 'top' || this.state === 'bottom') {
       this.vx = 0;
+      this.vy = 0;
     } else if (this.state !== 'idle' && this.state !== 'dash' && this.state !== 'slip' && !this.lunging) {
       this.vx *= Math.exp(-8.5 * dt);
+      this.vy *= Math.exp(-8.5 * dt);
     }
 
-    this.x = G.arena.clampX(this.x + this.vx * dt);
+    const clamped = G.arena.clampPos(this.x + this.vx * dt, this.y + this.vy * dt);
+    this.x = clamped.x;
+    this.y = clamped.y;
     this.updatePose(dt);
   }
 
   updatePose(dt) {
-    const moving = this.state === 'idle' && Math.abs(this.vx) > 20;
+    const planarSp = Math.hypot(this.vx, this.vy / MOVE_CFG.DEPTH_SCALE);
+    const moving = this.state === 'idle' && planarSp > 20;
     this.moveBlend += ((moving ? 1 : 0) - this.moveBlend) * Math.min(1, dt * 20);
 
-    const tg = this.target();
+    const tg = this.target(planarSp);
     const fastPose = this.state === 'attack' || this.state === 'slip';
     const k = fastPose ? 620 : 230;
     const d = fastPose ? 46 : 29;
@@ -356,7 +401,9 @@ class Fighter {
   toSnap() {
     return {
       x: Math.round(this.x * 10) / 10,
+      y: Math.round(this.y * 10) / 10,
       vx: Math.round(this.vx),
+      vy: Math.round(this.vy),
       yOff: Math.round(this.yOff * 10) / 10,
       f: this.f,
       st: this.state,
@@ -396,10 +443,13 @@ class Fighter {
     this.counterT = s.ct ? .3 : 0;
     if (s.fl) this.flash = .08;
 
-    this.netTarget = { x: s.x, vx: s.vx, yOff: s.yOff, phase: s.ph };
-    if (immediate || Math.abs(this.x - s.x) > 160) {
+    const sy = s.y ?? this.y;
+    this.netTarget = { x: s.x, y: sy, vx: s.vx, vy: s.vy || 0, yOff: s.yOff, phase: s.ph };
+    if (immediate || Math.hypot(this.x - s.x, this.y - sy) > 160) {
       this.x = s.x;
+      this.y = sy;
       this.vx = s.vx;
+      this.vy = s.vy || 0;
       this.yOff = s.yOff;
       this.phase = s.ph;
     }
@@ -413,20 +463,31 @@ class Fighter {
     this.t += dt;
     this.flash = Math.max(0, this.flash - dt);
     const nt = this.netTarget;
-    nt.x = arena.clampX(nt.x + nt.vx * dt * 0.55);
+    const pred = arena.clampPos(nt.x + nt.vx * dt * 0.55, nt.y + nt.vy * dt * 0.55);
+    nt.x = pred.x;
+    nt.y = pred.y;
+
     const alpha = 1 - Math.exp(-22 * dt);
-    this.x = arena.clampX(this.x + (nt.x - this.x) * alpha);
+    const next = arena.clampPos(
+      this.x + (nt.x - this.x) * alpha,
+      this.y + (nt.y - this.y) * alpha
+    );
+    this.x = next.x;
+    this.y = next.y;
     this.vx = this.vx + (nt.vx - this.vx) * alpha;
+    this.vy = this.vy + (nt.vy - this.vy) * alpha;
     this.yOff = this.yOff + (nt.yOff - this.yOff) * alpha;
 
+    const planarSp = Math.hypot(this.vx, this.vy / MOVE_CFG.DEPTH_SCALE);
+    const moveSign = Math.abs(this.vx) > 20 ? Math.sign(this.vx * this.f) : 1;
     const strideK = this.sprinting ? 0.024 : 0.036;
-    this.phase += (this.vx * this.f) * dt * strideK;
+    this.phase += planarSp * moveSign * dt * strideK;
     this.phase += (nt.phase - this.phase) * Math.min(1, dt * 8);
 
     this.updatePose(dt);
   }
 
-  target() {
+  target(planarSp = 0) {
     const s = this.state;
     const P = { ...IDLE };
     const b = Math.sin(this.t * 2.5 + this.seed);
@@ -438,7 +499,7 @@ class Fighter {
 
     if (s === 'idle' && this.moveBlend > .02) {
       const sw = Math.sin(this.phase);
-      const speedRatio = Math.min(1.25, Math.abs(this.vx) / MOVE_CFG.WALK_FWD);
+      const speedRatio = Math.min(1.25, planarSp / MOVE_CFG.WALK_FWD);
       const a = (this.sprinting ? .88 : .54 * speedRatio) * this.moveBlend;
       P.thighF += sw * a;
       P.thighB -= sw * a;
@@ -471,7 +532,7 @@ class Fighter {
     if (this.inv > 0 || s === 'down' || s === 'ko' || s === 'getup' || s === 'top' || s === 'bottom' || s === 'win') {
       return null;
     }
-    return { x: this.x - 22, w: 44, y: this.floor + this.yOff - 190, h: 190 };
+    return { x: this.x - 22, w: 44, y: this.y + this.yOff - 190, h: 190 };
   }
 
   joints() {
@@ -509,13 +570,13 @@ class Fighter {
     const part = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
     ctx.save();
-    // Hiệu ứng vệt tốc độ khi Sprint, Dash hoặc Slip
+    // Vệt tốc độ khi Sprint, Dash hoặc Slip
     if (this.sprinting || this.state === 'dash' || this.state === 'slip') {
       ctx.strokeStyle = this.state === 'slip' ? 'rgba(56,189,248,0.45)' : 'rgba(255,255,255,0.24)';
       ctx.lineWidth = this.state === 'slip' ? 3 : 2.5;
       const dir = Math.sign(this.vx) || this.f;
       for (let i = 0; i < 3; i++) {
-        const sy = this.floor - 55 - i * 44;
+        const sy = this.y - 55 - i * 44;
         ctx.beginPath();
         ctx.moveTo(this.x - dir * 22, sy);
         ctx.lineTo(this.x - dir * (64 + i * 12), sy);
@@ -523,13 +584,13 @@ class Fighter {
       }
     }
 
-    // Bóng đổ
-    ctx.fillStyle = `rgba(0,0,0,${Math.max(.1, .35 + this.yOff / 300)})`;
+    // Bóng đổ trên mặt thảm bát giác
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(.1, .36 + this.yOff / 300)})`;
     ctx.beginPath();
-    ctx.ellipse(this.x, this.floor + 4, 46 * (1 + r * .7) + this.yOff * .2, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.x, this.y + 4, 46 * (1 + r * .7) + this.yOff * .2, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.translate(this.x, this.floor + this.yOff - lift);
+    ctx.translate(this.x, this.y + this.yOff - lift);
     ctx.rotate(-this.f * this.pose.rot);
     ctx.lineCap = ctx.lineJoin = 'round';
 
