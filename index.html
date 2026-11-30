@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stickman MMA – Octagon Fight</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="stage">
@@ -13,7 +13,7 @@
   <!-- MAIN MENU -->
   <section id="menu" class="screen">
     <h1>STICKMAN<span>MMA</span></h1>
-    <p class="sub">Octagon Fight · Offline AI &amp; Online Multiplayer</p>
+    <p class="sub">Octagon 2.5D · Offline AI &amp; Online Multiplayer</p>
     <button class="accent" data-act="start">Player vs AI</button>
     <button data-act="onlineMenu">Online Multiplayer</button>
     <button data-act="local2p">Local 2 Players</button>
@@ -124,26 +124,26 @@
     <div class="howto-grid">
       <table>
         <thead><tr><th colspan="2">Player 1 (mặc định)</th></tr></thead>
-        <tr><td>A / D</td><td>Di chuyển trái / phải (giữ lùi để đỡ, giữ tiến để chạy nhanh)</td></tr>
-        <tr><td>W</td><td>Slip — lách đầu né đòn &amp; kích hoạt phản công (+25% sát thương)</td></tr>
+        <tr><td>W A S D</td><td>Di chuyển 8 hướng quanh lồng bát giác (lách lên/xuống né đòn)</td></tr>
+        <tr><td>E</td><td>Slip — lách đầu né đòn &amp; kích hoạt phản công (+25% sát thương)</td></tr>
         <tr><td>Left Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
         <tr><td>J / K</td><td>Jab / Cross</td></tr>
         <tr><td>I / L</td><td>Left / Right Uppercut</td></tr>
         <tr><td>SPACE</td><td>Jumping Knee</td></tr>
-        <tr><td>S</td><td>Takedown (bấm liên tục W/A/S/D để thoát vật)</td></tr>
+        <tr><td>Q</td><td>Takedown (bấm liên tục W/A/S/D/Q/E để thoát vật)</td></tr>
       </table>
       <table>
         <thead><tr><th colspan="2">Player 2 (Local 2P / tùy chọn)</th></tr></thead>
-        <tr><td>← / →</td><td>Di chuyển trái / phải</td></tr>
+        <tr><td>↑ ↓ ← →</td><td>Di chuyển 8 hướng quanh lồng bát giác</td></tr>
         <tr><td>Numpad 0</td><td>Slip — lách đầu né đòn &amp; phản công</td></tr>
         <tr><td>Right Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
         <tr><td>Numpad 1 / 2</td><td>Jab / Cross</td></tr>
         <tr><td>Numpad 4 / 5</td><td>Left / Right Uppercut</td></tr>
-        <tr><td>↑</td><td>Jumping Knee</td></tr>
-        <tr><td>↓</td><td>Takedown / thoát vật</td></tr>
+        <tr><td>Enter</td><td>Jumping Knee</td></tr>
+        <tr><td>Numpad 3</td><td>Takedown / thoát vật</td></tr>
       </table>
     </div>
-    <p class="note">Né trúng đòn bằng Slip (W) sẽ kích hoạt COUNTER READY giúp cú đánh tiếp theo ra nhanh và mạnh hơn. Có thể đổi phím trong Settings → Key Bindings.</p>
+    <p class="note">Di chuyển W/S để lách khỏi trục đòn thẳng của đối thủ, hoặc bấm E (Slip) đúng nhịp để phản công. Có thể đổi phím trong Settings → Key Bindings.</p>
     <button data-act="back">Back</button>
   </section>
 
@@ -214,15 +214,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=3"></script>
-<script src="audio.js?v=3"></script>
-<script src="arena.js?v=3"></script>
-<script src="combat.js?v=3"></script>
-<script src="fighter.js?v=3"></script>
-<script src="ai.js?v=3"></script>
-<script src="supabase.js?v=3"></script>
-<script src="multiplayer.js?v=3"></script>
-<script src="ui.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="audio.js?v=4"></script>
+<script src="arena.js?v=4"></script>
+<script src="combat.js?v=4"></script>
+<script src="fighter.js?v=4"></script>
+<script src="ai.js?v=4"></script>
+<script src="supabase.js?v=4"></script>
+<script src="multiplayer.js?v=4"></script>
+<script src="ui.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
