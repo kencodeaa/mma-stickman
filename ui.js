@@ -1,10 +1,12 @@
 'use strict';
 /* UI: điều khiển các màn hình DOM, Lobby Online, Key Binding editor, Admin Dashboard và vẽ HUD trên Canvas. */
 const KEY_ACTIONS = [
+  ['up', 'Di chuyển lên (sâu vào lồng)'],
+  ['down', 'Di chuyển xuống (ra trước lồng)'],
   ['left', 'Di chuyển trái'],
   ['right', 'Di chuyển phải'],
   ['sprint', 'Chạy nhanh (Sprint)'],
-  ['slip', 'Né đòn & phản công (Slip)'],
+  ['slip', 'Slip — né đòn & phản công'],
   ['takedown', 'Takedown / Thoát vật'],
   ['knee', 'Jumping Knee'],
   ['jab', 'Jab'],
