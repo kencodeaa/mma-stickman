@@ -1,9 +1,10 @@
 'use strict';
-/* AI 3 cấp độ (Easy / Normal / Hard): quản lý khoảng cách, sprint áp sát, đỡ/né đòn, combo, vật & thoát vật. */
+/* AI 4 cấp độ (Easy / Normal / Hard / Master): biết né Slip + phản công, bắt bài hồi chiêu, nối combo và vật. */
 const DIFF = {
-  easy:   { react: .48, aggr: .36, def: .15, td: .06, tap: 2.6, cd: [.65, 1.25], sprintChance: .15 },
-  normal: { react: .28, aggr: .62, def: .34, td: .13, tap: 4.2, cd: [.38, .80],  sprintChance: .40 },
-  hard:   { react: .14, aggr: .82, def: .58, td: .22, tap: 6.2, cd: [.20, .48],  sprintChance: .72 }
+  easy:   { react: .45, aggr: .40, def: .18, slip: .05, td: .07, tap: 2.8, cd: [.58, 1.10], sprintChance: .20, comboChain: .15 },
+  normal: { react: .24, aggr: .68, def: .42, slip: .22, td: .15, tap: 4.6, cd: [.30, .65],  sprintChance: .50, comboChain: .45 },
+  hard:   { react: .11, aggr: .86, def: .70, slip: .46, td: .24, tap: 6.8, cd: [.15, .36],  sprintChance: .80, comboChain: .76 },
+  master: { react: .06, aggr: .93, def: .84, slip: .64, td: .28, tap: 8.2, cd: [.10, .24],  sprintChance: .92, comboChain: .88 }
 };
 
 class AI {
@@ -12,15 +13,41 @@ class AI {
     this.d = DIFF[level] || DIFF.normal;
     this.mode = 'approach';
     this.mt = 0;
-    this.cool = .8;
+    this.cool = .55;
     this.guardT = 0;
     this.tap = 0;
     this.reacted = false;
+    this.comboStep = 0;
   }
 
   rcd() {
     const c = this.d.cd;
     return c[0] + Math.random() * (c[1] - c[0]);
+  }
+
+  pickComboMove(dist, opp) {
+    // Phản công ngay sau khi né Slip thành công
+    if (this.f.counterT > 0) {
+      return dist <= 78 ? 'upR' : 'cross';
+    }
+    // Bắn Takedown nếu đối thủ đang giữ thế thủ lùi quá lâu
+    if (opp.guard && dist < 95 && Math.random() < this.d.td * 1.6) {
+      return 'takedown';
+    }
+    // Nối chuỗi đòn liên hoàn
+    if (this.comboStep === 1) {
+      this.comboStep = 2;
+      return dist <= 78 ? 'upL' : 'cross';
+    }
+    if (this.comboStep === 2) {
+      this.comboStep = 0;
+      return dist <= 76 ? 'upR' : 'knee';
+    }
+    this.comboStep = 1;
+    if (Math.random() < this.d.td && dist < 94) return 'takedown';
+    if (dist > 106) return Math.random() < .28 ? 'knee' : Math.random() < .55 ? 'jab' : 'cross';
+    const q = Math.random();
+    return q < .34 ? 'jab' : q < .60 ? 'cross' : q < .80 ? 'upL' : 'upR';
   }
 
   update(dt, opp, G) {
@@ -29,7 +56,7 @@ class AI {
     c.sprint = false;
 
     if (f.state === 'bottom') {
-      this.tap += d.tap * dt * (.6 + Math.random() * .8);
+      this.tap += d.tap * dt * (.75 + Math.random() * .65);
       while (this.tap >= 1) {
         this.tap--;
         f.escape++;
@@ -41,7 +68,15 @@ class AI {
       this.cool -= dt;
       if (this.cool <= 0) {
         f.buffer('jab');
-        this.cool = .26 + this.rcd() * .45;
+        this.cool = .20 + this.rcd() * .4;
+      }
+      return;
+    }
+
+    if (f.state === 'slip') {
+      // Nếu vừa né trúng trong lúc slip -> tung đòn phản công ngay lập tức
+      if (f.counterT > 0 && f.t >= .09) {
+        f.buffer(Math.abs(opp.x - f.x) <= 78 ? 'upR' : 'cross');
       }
       return;
     }
@@ -52,18 +87,33 @@ class AI {
     const to = Math.sign(opp.x - f.x) || f.f;
     const om = opp.state === 'attack' ? MOVES[opp.move] : null;
 
-    // Phản xạ phòng thủ / lùi né đòn đối thủ
-    if (om && opp.move !== 'gnp' && !this.reacted && dist < om.reach + 65 && opp.at >= d.react * .4 && opp.at < om.su + om.ac) {
+    // 1. Phản xạ phòng thủ / Slip né đòn / Dash khi đối thủ tung chiêu
+    if (om && opp.move !== 'gnp' && !this.reacted && dist < om.reach + 68 && opp.at >= d.react * .35 && opp.at < om.su + om.ac) {
       this.reacted = true;
-      if (Math.random() < d.def) {
-        if (Math.random() < .45 && f.sta > 25) {
+      const roll = Math.random();
+      if (opp.move !== 'takedown' && f.slipCd <= 0 && f.sta > 15 && roll < d.slip) {
+        f.slip(G);
+        return;
+      }
+      if (roll < d.def) {
+        if (Math.random() < .42 && f.sta > 22) {
           f.dash(G);
           return;
         }
-        this.guardT = .38 + Math.random() * .28;
+        this.guardT = .30 + Math.random() * .22;
       }
     }
     if (!om) this.reacted = false;
+
+    // 2. Bắt bài hồi chiêu (Whiff Punish) khi đối thủ đánh hụt
+    if (om && opp.at > om.su + om.ac && !opp.landed && dist <= 135 && Math.random() < d.aggr) {
+      c.move = to;
+      if (dist <= 105) {
+        f.buffer(dist <= 76 ? 'upR' : 'cross');
+        this.cool = this.rcd();
+      }
+      return;
+    }
 
     if (this.guardT > 0) {
       this.guardT -= dt;
@@ -72,51 +122,45 @@ class AI {
     }
 
     if (opp.state === 'down' || opp.state === 'ko' || opp.state === 'win') {
-      if (dist < 140) c.move = -to;
+      if (dist < 145) c.move = -to;
       return;
     }
 
     this.cool -= dt;
     this.mt -= dt;
 
-    // Quản lý stamina: hồi sức khi thấp
-    if (f.sta < 20) {
-      c.move = dist < 210 ? -to : 0;
+    // 3. Quản lý stamina thông minh
+    if (f.sta < 18) {
+      c.move = dist < 215 ? -to : 0;
+      this.comboStep = 0;
       return;
     }
 
     if (this.mt <= 0) {
       const r = Math.random();
-      this.mode = r < d.aggr ? 'approach' : r < d.aggr + .25 ? 'hold' : 'retreat';
-      this.mt = .35 + Math.random() * .7;
+      this.mode = r < d.aggr ? 'approach' : r < d.aggr + .18 ? 'hold' : 'retreat';
+      this.mt = .28 + Math.random() * .55;
     }
 
-    // Giữ khoảng cách linh hoạt theo tốc độ mới
-    if (dist > 140) {
-      c.move = this.mode === 'retreat' && dist < 240 ? -to : this.mode === 'hold' && dist < 185 ? 0 : to;
-      if (c.move === to && dist > 260 && f.sta > 45 && Math.random() < d.sprintChance) {
+    // 4. Ép góc & giữ tầm đánh chuẩn
+    if (dist > 132) {
+      c.move = this.mode === 'retreat' && dist < 220 ? -to : this.mode === 'hold' && dist < 170 ? 0 : to;
+      if (c.move === to && dist > 235 && f.sta > 38 && Math.random() < d.sprintChance) {
         c.sprint = true;
       }
-    } else if (dist < 58) {
+    } else if (dist < 56) {
       c.move = -to;
     } else {
       c.move = this.mode === 'retreat' ? -to : 0;
     }
 
-    // Ra đòn & nối combo
-    if (this.cool <= 0 && dist <= 135) {
-      const r = Math.random();
-      let n;
-      if (r < d.td && dist < 92) {
-        n = 'takedown';
-      } else if (dist > 105) {
-        n = Math.random() < .24 ? 'knee' : Math.random() < .52 ? 'jab' : 'cross';
-      } else {
-        const q = Math.random();
-        n = q < .30 ? 'jab' : q < .56 ? 'cross' : q < .78 ? 'upL' : 'upR';
-      }
-      f.buffer(n);
-      this.cool = f.landed && Math.random() < d.aggr ? .11 : this.rcd();
+    // 5. Ra đòn & nối chuỗi combo
+    if (this.cool <= 0 && dist <= 132) {
+      const moveName = this.pickComboMove(dist, opp);
+      f.buffer(moveName);
+      const chain = (f.landed || f.counterT > 0) && Math.random() < d.comboChain;
+      if (!chain) this.comboStep = 0;
+      this.cool = chain ? .09 : this.rcd();
     }
   }
 }
