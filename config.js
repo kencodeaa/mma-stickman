@@ -1,8 +1,8 @@
 'use strict';
 /* Cấu hình Supabase công khai (KHÔNG bao giờ đưa service_role / secret key vào đây). */
 const CONFIG = {
-  SUPABASE_URL: 'https://izubmwctjzmemxtzejmw.supabase.co/rest/v1/',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_YWrRk_-rsz9mflq55VVz7g_z9JZGmTf',
+  SUPABASE_URL: 'https://jnnwljfobgbdnuolskej.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_B_ad_VCXVjpR_cOrei5HHA_ryy3-fN0',
 
   NET: {
     SNAPSHOT_MS: 40,          // Host phát state ~25Hz
