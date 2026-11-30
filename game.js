@@ -1,22 +1,23 @@
 'use strict';
-/* Game Loop trung tâm: Player vs AI (offline), Local 2P, Online Host/Client, Key Bindings, Slip, Admin & FX. */
+/* Game Loop 2.5D Octagon: Player vs AI (offline), Local 2P, Online Host/Client, Key Bindings, Slip, Admin & FX. */
 (() => {
   const cv = document.getElementById('game');
   const ctx = cv.getContext('2d');
   const arena = new Arena();
 
   const P = new Fighter({
-    id: 'p1', name: 'YOU', x: 760, f: 1, floor: arena.floorY,
+    id: 'p1', name: 'YOU', x: 740, y: arena.cy, f: 1,
     color: { main: '#e0323f', dark: '#8c1c26' }, trunks: '#f2f2f2'
   });
   const E = new Fighter({
-    id: 'p2', name: 'RIVAL', x: 1060, f: -1, floor: arena.floorY,
+    id: 'p2', name: 'RIVAL', x: 1060, y: arena.cy, f: -1,
     color: { main: '#3d8bff', dark: '#1f4f9c' }, trunks: '#161a24'
   });
 
+  // Bộ phím 8 hướng WASD + E (Slip) + Q (Takedown)
   const DEFAULT_BINDS = {
-    p1: { left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', slip: 'KeyW', takedown: 'KeyS', knee: 'Space', jab: 'KeyJ', cross: 'KeyK', upL: 'KeyI', upR: 'KeyL' },
-    p2: { left: 'ArrowLeft', right: 'ArrowRight', sprint: 'ShiftRight', slip: 'Numpad0', takedown: 'ArrowDown', knee: 'ArrowUp', jab: 'Numpad1', cross: 'Numpad2', upL: 'Numpad4', upR: 'Numpad5' }
+    p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', slip: 'KeyE', takedown: 'KeyQ', knee: 'Space', jab: 'KeyJ', cross: 'KeyK', upL: 'KeyI', upR: 'KeyL' },
+    p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', sprint: 'ShiftRight', slip: 'Numpad0', takedown: 'Numpad3', knee: 'Enter', jab: 'Numpad1', cross: 'Numpad2', upL: 'Numpad4', upR: 'Numpad5' }
   };
 
   const S = {
@@ -30,7 +31,7 @@
   };
 
   try {
-    const saved = JSON.parse(localStorage.getItem('stickman-mma-v2') || '{}');
+    const saved = JSON.parse(localStorage.getItem('stickman-mma-octagon-v1') || '{}');
     Object.assign(S, saved);
     S.binds = {
       p1: { ...DEFAULT_BINDS.p1, ...(saved.binds?.p1 || {}) },
@@ -60,7 +61,8 @@
     ai: new AI(E, S.diff),
     t: 0,
     onlineSettings: null,
-    remoteMove: 0,
+    remoteMx: 0,
+    remoteMy: 0,
     remoteSprint: false,
     koFallbackTimer: 0
   };
@@ -69,7 +71,7 @@
   G.localFighter = () => (G.mode === 'online' && Net.isGuest() ? E : P);
 
   const save = () => {
-    try { localStorage.setItem('stickman-mma-v2', JSON.stringify(S)); } catch (e) {}
+    try { localStorage.setItem('stickman-mma-octagon-v1', JSON.stringify(S)); } catch (e) {}
     UI.labels(S);
     Snd.setOn(S.sound);
     Snd.setMusicOn(S.music);
@@ -90,7 +92,7 @@
         x: x + (Math.random() - .5) * 18,
         y: y - Math.random() * 6,
         vx: dir * (45 + Math.random() * 75) + (Math.random() - .5) * 55,
-        vy: -(20 + Math.random() * 55),
+        vy: -(16 + Math.random() * 45),
         r: 4 + Math.random() * 5,
         life: .32 + Math.random() * .16,
         max: .45
@@ -138,35 +140,38 @@
   };
 
   const resetPos = full => {
-    P.reset(760, 1, full);
-    E.reset(1060, -1, full);
-    G.remoteMove = 0;
+    P.reset(740, arena.cy, 1, full);
+    E.reset(1060, arena.cy, -1, full);
+    G.remoteMx = 0;
+    G.remoteMy = 0;
     G.remoteSprint = false;
   };
 
   G.takedown = (att, def) => {
     att.state = 'top'; att.t = 0; att.yOff = 0; att.move = null;
-    att.tx = arena.clampX(def.x + att.f * 30);
+    const tPos = arena.clampPos(def.x + att.f * 28, def.y);
+    att.tx = tPos.x;
+    att.ty = tPos.y;
     def.state = 'bottom'; def.t = 0; def.escape = 0; def.yOff = 0; def.move = null; def.f = -att.f;
-    G.emitFx({ type: 'pop', text: 'TAKEDOWN!', x: def.x, y: def.floor - 205, col: '#ffd23f' });
-    G.emitFx({ type: 'impact', x: def.x, y: def.floor, shake: 10, hitStop: .08 });
+    G.emitFx({ type: 'pop', text: 'TAKEDOWN!', x: def.x, y: def.y - 205, col: '#ffd23f' });
+    G.emitFx({ type: 'impact', x: def.x, y: def.y, shake: 10, hitStop: .08 });
   };
 
   G.release = (top, bot) => {
     top.state = 'idle'; top.t = 0; top.vx = -top.f * 170; top.cdT = .35; top.yOff = 0;
     bot.state = 'getup'; bot.t = 0; bot.vx = top.f * 140; bot.escape = 0;
-    G.emitFx({ type: 'pop', text: 'ESCAPED!', x: bot.x, y: bot.floor - 205, col: '#4ade80' });
-    G.emitFx({ type: 'dust', x: bot.x, y: bot.floor, dir: 0, count: 6 });
+    G.emitFx({ type: 'pop', text: 'ESCAPED!', x: bot.x, y: bot.y - 205, col: '#4ade80' });
+    G.emitFx({ type: 'dust', x: bot.x, y: bot.y, dir: 0, count: 6 });
   };
 
   G.knockdown = (def, att) => {
     def.state = 'down'; def.t = 0; def.vx = att.f * 260; def.kds++; def.yOff = 0; def.move = null;
-    G.emitFx({ type: 'impact', x: def.x, y: def.floor, shake: 13, hitStop: .11 });
+    G.emitFx({ type: 'impact', x: def.x, y: def.y, shake: 13, hitStop: .11 });
     if (def.kds >= 3) {
       G.ko(def, att, 'TKO');
       return;
     }
-    G.emitFx({ type: 'pop', text: 'KNOCKDOWN!', x: def.x, y: def.floor - 210, col: '#ff5252' });
+    G.emitFx({ type: 'pop', text: 'KNOCKDOWN!', x: def.x, y: def.y - 210, col: '#ff5252' });
     G.emitFx({ type: 'banner', text: 'KNOCKDOWN!', t: 1, col: '#ff5252' });
   };
 
@@ -179,33 +184,33 @@
     const winnerSide = def === E ? 'host' : 'guest';
     G.pend = { winnerSide, how: type };
     G.emitFx({ type: 'banner', text: type === 'KO' ? 'K.O.!' : 'T.K.O.!', t: 2.8, col: '#ff5252' });
-    G.emitFx({ type: 'impact', x: def.x, y: def.floor, shake: 18, hitStop: .12 });
+    G.emitFx({ type: 'impact', x: def.x, y: def.y, shake: 18, hitStop: .12 });
     G.emitFx({ type: 'snd', name: 'bell', n: 3 });
   };
 
-  /* Quyền năng Admin (phím R): dịch chuyển áp sát và đấm mất 50 HP (nửa thanh máu) */
+  /* Quyền năng Admin (phím R): dịch chuyển áp sát 2D và đấm mất 50 HP */
   G.adminStrike = (att, def) => {
     if (G.phase !== 'fight' || !att || !def) return;
     if (att.state === 'ko' || def.state === 'ko' || def.hp <= 0) return;
     if (att._lastAdminTs && performance.now() - att._lastAdminTs < 450) return;
     att._lastAdminTs = performance.now();
 
-    // Khói bụi tại vị trí cũ trước khi biến mất
-    G.emitFx({ type: 'dust', x: att.x, y: att.floor, dir: att.f, count: 10 });
+    G.emitFx({ type: 'dust', x: att.x, y: att.y, dir: att.f, count: 10 });
 
-    // Nếu đang ở tư thế vật dưới sàn thì tách đứng dậy gọn gàng
     if (def.state === 'top' || def.state === 'bottom') {
       def.state = 'idle';
       def.yOff = 0;
       def.escape = 0;
     }
 
-    // Dịch chuyển ngay sát mặt đối thủ (giữ trong ranh giới lồng bát giác)
     const side = att.x <= def.x ? -1 : 1;
-    att.x = arena.clampX(def.x + side * 62);
+    const dest = arena.clampPos(def.x + side * 62, def.y);
+    att.x = dest.x;
+    att.y = dest.y;
     att.f = def.x >= att.x ? 1 : -1;
     att.yOff = 0;
     att.vx = 0;
+    att.vy = 0;
     att.ret = 'idle';
     att.state = 'attack';
     att.move = 'upR';
@@ -215,16 +220,15 @@
     att.combo++;
     att.comboT = 1.6;
 
-    // Trừ đúng 50 máu (nửa thanh máu)
     const dmg = 50;
     def.hp = Math.max(0, def.hp - dmg);
     def.flash = .16;
 
-    G.emitFx({ type: 'dust', x: att.x, y: att.floor, dir: -att.f, count: 12 });
+    G.emitFx({ type: 'dust', x: att.x, y: att.y, dir: -att.f, count: 12 });
     G.emitFx({
       type: 'hit',
       x: def.x - att.f * 8,
-      y: def.floor - 135,
+      y: def.y - 135,
       dmg,
       guard: false,
       hitStop: .11,
@@ -234,7 +238,7 @@
       type: 'pop',
       text: 'ADMIN TELEPORT! -50',
       x: def.x,
-      y: def.floor - 215,
+      y: def.y - 215,
       col: '#ffd23f'
     });
 
@@ -245,6 +249,7 @@
       def.t = 0;
       def.stun = .45;
       def.vx = att.f * 420;
+      def.vy = 0;
       def.yOff = 0;
       def.move = null;
     }
@@ -259,10 +264,10 @@
 
     if (winnerSide === 'host') {
       if (P.state !== 'win') { P.state = 'win'; P.t = 0; P.yOff = 0; }
-      if (E.state !== 'ko') { E.state = 'down'; E.t = 0; E.vx = 0; }
+      if (E.state !== 'ko') { E.state = 'down'; E.t = 0; E.vx = 0; E.vy = 0; }
     } else if (winnerSide === 'guest') {
       if (E.state !== 'win') { E.state = 'win'; E.t = 0; E.yOff = 0; }
-      if (P.state !== 'ko') { P.state = 'down'; P.t = 0; P.vx = 0; }
+      if (P.state !== 'ko') { P.state = 'down'; P.t = 0; P.vx = 0; P.vy = 0; }
     }
 
     const rtitle = document.getElementById('rtitle');
@@ -368,9 +373,15 @@
     G.emitFx({ type: 'banner', text: `END OF ROUND ${G.round}`, t: 2.2, col: '#fff' });
   }
 
-  /* Áp dụng input từ Client lên E (chỉ chạy trên Host) */
+  /* Áp dụng input 2D từ Client lên E (chỉ chạy trên Host) */
   G.applyRemoteInput = (p) => {
-    G.remoteMove = Math.max(-1, Math.min(1, p.m || 0));
+    if (Array.isArray(p.m)) {
+      G.remoteMx = Math.max(-1, Math.min(1, p.m[0] || 0));
+      G.remoteMy = Math.max(-1, Math.min(1, p.m[1] || 0));
+    } else {
+      G.remoteMx = Math.max(-1, Math.min(1, p.m || 0));
+      G.remoteMy = 0;
+    }
     G.remoteSprint = !!p.sp;
     if (G.phase !== 'fight') return;
     if (p.e > 0 && E.state === 'bottom') E.escape += p.e;
@@ -426,7 +437,6 @@
     UI.setOnlineStatus(reason, 'err');
   };
 
-  /* Nạp dữ liệu bảng quản trị Admin */
   async function loadAdminTab(tab = UI.adminTab) {
     UI.setAdminMsg('Đang tải dữ liệu...');
     try {
@@ -557,7 +567,6 @@
         break;
       case 'tomenu': G.toMenu(); break;
 
-      /* === ADMIN === */
       case 'adminMenu':
         if (Supa.isAdmin) {
           UI.show('adminPanel');
@@ -651,6 +660,7 @@
 
   const keys = {};
   const ATTACK_ACTIONS = ['jab', 'cross', 'upL', 'upR', 'knee', 'takedown'];
+  const MOVE_ACTIONS = ['up', 'down', 'left', 'right'];
 
   function findBoundAction(code, profile) {
     const map = S.binds[profile];
@@ -696,7 +706,6 @@
     if (e.repeat || G.phase !== 'fight') return;
     if (G.paused && G.mode !== 'online') return;
 
-    // Phím R đặc quyền Admin: dịch chuyển áp sát + đấm mất 50 HP
     if (k === 'KeyR' && Supa.isAdmin) {
       if (G.mode === 'online' && Net.isGuest()) {
         Net.queueClientAction('adminSmash');
@@ -709,13 +718,13 @@
     if (G.mode === 'local') {
       const a1 = findBoundAction(k, 'p1');
       if (a1) {
-        if (P.state === 'bottom' && (a1 === 'left' || a1 === 'right' || a1 === 'takedown' || a1 === 'slip')) P.escape++;
+        if (P.state === 'bottom' && (MOVE_ACTIONS.includes(a1) || a1 === 'takedown' || a1 === 'slip')) P.escape++;
         else if (a1 === 'slip') P.slip(G);
         else if (ATTACK_ACTIONS.includes(a1)) P.buffer(a1);
       }
       const a2 = findBoundAction(k, 'p2');
       if (a2) {
-        if (E.state === 'bottom' && (a2 === 'left' || a2 === 'right' || a2 === 'takedown' || a2 === 'slip')) E.escape++;
+        if (E.state === 'bottom' && (MOVE_ACTIONS.includes(a2) || a2 === 'takedown' || a2 === 'slip')) E.escape++;
         else if (a2 === 'slip') E.slip(G);
         else if (ATTACK_ACTIONS.includes(a2)) E.buffer(a2);
       }
@@ -726,7 +735,7 @@
     if (!act) return;
 
     if (G.mode === 'online' && Net.isGuest()) {
-      if (E.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown' || act === 'slip')) {
+      if (E.state === 'bottom' && (MOVE_ACTIONS.includes(act) || act === 'takedown' || act === 'slip')) {
         Net.queueClientEscape();
       } else if (act === 'slip') {
         Net.queueClientAction('slip');
@@ -734,7 +743,7 @@
         Net.queueClientAction(act);
       }
     } else {
-      if (P.state === 'bottom' && (act === 'left' || act === 'right' || act === 'takedown' || act === 'slip')) {
+      if (P.state === 'bottom' && (MOVE_ACTIONS.includes(act) || act === 'takedown' || act === 'slip')) {
         P.escape++;
       } else if (act === 'slip') {
         P.slip(G);
@@ -753,30 +762,40 @@
 
   function readMoveInput(profile) {
     const b = S.binds[profile];
-    const dir = (keys[b.right] ? 1 : 0) - (keys[b.left] ? 1 : 0);
+    const mx = (keys[b.right] ? 1 : 0) - (keys[b.left] ? 1 : 0);
+    const my = (keys[b.down] ? 1 : 0) - (keys[b.up] ? 1 : 0);
     const sprint = !!keys[b.sprint];
-    return { dir, sprint };
+    return { mx, my, sprint };
   }
 
   function readSingleUserMove() {
     const m1 = readMoveInput('p1');
     const m2 = readMoveInput('p2');
     return {
-      dir: Math.max(-1, Math.min(1, m1.dir + m2.dir)),
+      mx: Math.max(-1, Math.min(1, m1.mx + m2.mx)),
+      my: Math.max(-1, Math.min(1, m1.my + m2.my)),
       sprint: m1.sprint || m2.sprint
     };
   }
 
+  /* Va chạm ellipse 2.5D giữa hai võ sĩ trong lồng */
   function separate() {
     const bad = s => s === 'top' || s === 'bottom' || s === 'down' || s === 'ko';
     if (bad(P.state) || bad(E.state)) return;
-    const d = E.x - P.x;
-    const min = 56;
-    if (Math.abs(d) >= min) return;
-    const overlap = (min - Math.abs(d)) / 2;
-    const s = d >= 0 ? 1 : -1;
-    P.x = arena.clampX(P.x - s * overlap);
-    E.x = arena.clampX(E.x + s * overlap);
+    const dx = E.x - P.x;
+    const dy = (E.y - P.y) / 0.68;
+    const dist = Math.hypot(dx, dy);
+    const min = 52;
+    if (dist >= min) return;
+
+    const nx = dist > 0.01 ? dx / dist : 1;
+    const ny = dist > 0.01 ? dy / dist : 0;
+    const overlap = (min - dist) / 2;
+
+    const pNext = arena.clampPos(P.x - nx * overlap, P.y - ny * overlap * 0.68);
+    const eNext = arena.clampPos(E.x + nx * overlap, E.y + ny * overlap * 0.68);
+    P.x = pNext.x; P.y = pNext.y;
+    E.x = eNext.x; E.y = eNext.y;
   }
 
   function stepAuthoritative(dt, rdt) {
@@ -809,22 +828,17 @@
     if (G.mode === 'local') {
       const m1 = readMoveInput('p1');
       const m2 = readMoveInput('p2');
-      P.cmd.move = fight ? m1.dir : 0;
-      P.cmd.sprint = fight && m1.sprint;
-      E.cmd.move = fight ? m2.dir : 0;
-      E.cmd.sprint = fight && m2.sprint;
+      P.cmd.mx = fight ? m1.mx : 0; P.cmd.my = fight ? m1.my : 0; P.cmd.sprint = fight && m1.sprint;
+      E.cmd.mx = fight ? m2.mx : 0; E.cmd.my = fight ? m2.my : 0; E.cmd.sprint = fight && m2.sprint;
     } else if (G.mode === 'online') {
       const m = readSingleUserMove();
-      P.cmd.move = fight ? m.dir : 0;
-      P.cmd.sprint = fight && m.sprint;
-      E.cmd.move = fight ? G.remoteMove : 0;
-      E.cmd.sprint = fight && G.remoteSprint;
+      P.cmd.mx = fight ? m.mx : 0; P.cmd.my = fight ? m.my : 0; P.cmd.sprint = fight && m.sprint;
+      E.cmd.mx = fight ? G.remoteMx : 0; E.cmd.my = fight ? G.remoteMy : 0; E.cmd.sprint = fight && G.remoteSprint;
     } else {
       const m = readSingleUserMove();
-      P.cmd.move = fight ? m.dir : 0;
-      P.cmd.sprint = fight && m.sprint;
+      P.cmd.mx = fight ? m.mx : 0; P.cmd.my = fight ? m.my : 0; P.cmd.sprint = fight && m.sprint;
       if (fight) G.ai.update(dt, P, G);
-      else { E.cmd.move = 0; E.cmd.sprint = false; }
+      else { E.cmd.mx = 0; E.cmd.my = 0; E.cmd.sprint = false; }
     }
 
     P.update(dt, E, G);
@@ -844,7 +858,8 @@
   function stepOnlineClient(dt, rdt) {
     const m = readSingleUserMove();
     Net.inputAcc += rdt;
-    Net.flushClientInput(G.phase === 'fight' ? m.dir : 0, G.phase === 'fight' && m.sprint, false);
+    const moveVec = G.phase === 'fight' ? [m.mx, m.my] : [0, 0];
+    Net.flushClientInput(moveVec, G.phase === 'fight' && m.sprint, false);
 
     P.interpolateNet(dt, arena);
     E.interpolateNet(dt, arena);
@@ -908,10 +923,10 @@
     ctx.clearRect(0, 0, 1280, 720);
     ctx.save();
     ctx.translate((Math.random() - .5) * G.shake, (Math.random() - .5) * G.shake);
-    arena.render(ctx, G.t);
+    arena.renderBack(ctx, G.t);
 
     ctx.save();
-    ctx.translate(-arena.camX, 0);
+    ctx.translate(-arena.camX, -arena.camY);
 
     for (const d of G.dusts) {
       ctx.globalAlpha = Math.max(0, (d.life / d.max) * .35);
@@ -922,7 +937,12 @@
     }
     ctx.globalAlpha = 1;
 
-    const order = P.state === 'bottom' || E.state === 'top' ? [P, E] : [E, P];
+    // Sắp xếp thứ tự vẽ theo chiều sâu (y lớn hơn ở gần camera hơn -> vẽ đè lên trước)
+    const order = [P, E].sort((a, b) => {
+      if (a.state === 'bottom' && b.state === 'top') return -1;
+      if (b.state === 'bottom' && a.state === 'top') return 1;
+      return a.y - b.y;
+    });
     for (const f of order) f.render(ctx);
 
     ctx.strokeStyle = '#ffe9a0';
@@ -949,7 +969,7 @@
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    arena.renderForeground(ctx);
+    arena.renderFront(ctx);
     ctx.restore();
 
     if (G.phase !== 'menu') UI.drawHUD(ctx, G);
