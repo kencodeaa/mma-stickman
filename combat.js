@@ -1,40 +1,40 @@
 'use strict';
-/* Dữ liệu đòn đánh, hitbox/hurtbox, xử lý né Slip & phản công Counter. */
+/* Dữ liệu đòn đánh, hitbox 2.5D có chiều sâu, xử lý né Slip & phản công Counter. */
 const MOVES = {
   jab: {
-    su: .075, ac: .06, rec: .13, cd: .045, dmg: 4.5, reach: 84, hy: 150, push: 100, st: 3.5, stun: .20, label: 'JAB',
+    su: .075, ac: .06, rec: .13, cd: .045, dmg: 4.5, reach: 86, depth: 34, hy: 150, push: 100, st: 3.5, stun: .20, label: 'JAB',
     wind: { armF: .3, foreF: 2.9, lean: .05 },
     hit:  { lean: .26, armF: 1.5, foreF: 1.58 }
   },
   cross: {
-    su: .125, ac: .07, rec: .19, cd: .07, dmg: 8, reach: 98, hy: 150, push: 185, st: 7, stun: .30, label: 'CROSS',
+    su: .125, ac: .07, rec: .19, cd: .07, dmg: 8, reach: 100, depth: 34, hy: 150, push: 185, st: 7, stun: .30, label: 'CROSS',
     wind: { armB: -.2, foreB: 2.6, lean: -.06, thighB: -.6 },
     hit:  { lean: .46, armB: 1.45, foreB: 1.5, thighF: .6, thighB: -.2 }
   },
   upL: {
-    su: .14, ac: .07, rec: .21, cd: .07, dmg: 9, reach: 72, hy: 132, push: 145, st: 8, stun: .34, label: 'L UPPERCUT',
+    su: .14, ac: .07, rec: .21, cd: .07, dmg: 9, reach: 74, depth: 36, hy: 132, push: 145, st: 8, stun: .34, label: 'L UPPERCUT',
     wind: { armF: .1, foreF: 1.2, lean: -.1, thighF: .5, shinF: .3 },
     hit:  { lean: .3, armF: 1.0, foreF: 3.2, thighF: .3 }
   },
   upR: {
-    su: .19, ac: .08, rec: .27, cd: .09, dmg: 12, reach: 74, hy: 132, push: 255, st: 11, stun: .40, label: 'R UPPERCUT',
+    su: .19, ac: .08, rec: .27, cd: .09, dmg: 12, reach: 76, depth: 36, hy: 132, push: 255, st: 11, stun: .40, label: 'R UPPERCUT',
     wind: { armB: .1, foreB: 1.2, lean: -.15, thighB: -.7, shinB: -.2 },
     hit:  { lean: .35, armB: 1.0, foreB: 3.2, thighF: .5 }
   },
   knee: {
-    su: .10, ac: .16, rec: .28, cd: .12, dmg: 11, reach: 80, hy: 105, push: 215, st: 13, stun: .38, label: 'JUMPING KNEE',
+    su: .10, ac: .16, rec: .28, cd: .12, dmg: 11, reach: 82, depth: 40, hy: 105, push: 215, st: 13, stun: .38, label: 'JUMPING KNEE',
     jump: 74, lunge: 325,
     wind: { lean: 0, thighF: .2 },
     hit:  { thighF: 1.65, shinF: .1, thighB: -.1, shinB: -.1, lean: .35, armF: .6, foreF: 2.3, armB: .7, foreB: 2.3 }
   },
   takedown: {
-    su: .17, ac: .11, rec: .36, cd: .18, dmg: 3, reach: 76, hy: 100, push: 0, st: 14, stun: .30, label: 'TAKEDOWN',
+    su: .17, ac: .11, rec: .36, cd: .18, dmg: 3, reach: 78, depth: 42, hy: 100, push: 0, st: 14, stun: .30, label: 'TAKEDOWN',
     lunge: 300,
     wind: { lean: .5, thighF: .9, shinF: .2, armF: .9, foreF: 1.5, armB: .9, foreB: 1.6 },
     hit:  { lean: .9, thighF: 1.0, shinF: .3, thighB: -.7, shinB: -.3, armF: 1.2, foreF: 1.4, armB: 1.2, foreB: 1.4 }
   },
   gnp: {
-    su: .07, ac: .05, rec: .23, cd: .04, dmg: 3.2, reach: 0, hy: 0, push: 0, st: 3.5, stun: 0, label: 'GROUND & POUND',
+    su: .07, ac: .05, rec: .23, cd: .04, dmg: 3.2, reach: 0, depth: 99, hy: 0, push: 0, st: 3.5, stun: 0, label: 'GROUND & POUND',
     wind: { armF: .3, foreF: 3.1, lean: .9 },
     hit:  { armF: 1.3, foreF: 1.2, lean: 1.05 }
   }
@@ -45,7 +45,7 @@ const Combat = {
     return {
       x: att.f > 0 ? att.x + 8 : att.x - m.reach,
       w: m.reach - 8,
-      y: att.floor + att.yOff - m.hy - 16,
+      y: att.y + att.yOff - m.hy - 16,
       h: 32
     };
   },
@@ -64,11 +64,14 @@ const Combat = {
       }
       return;
     }
+
+    // Kiểm tra độ lệch chiều sâu (lách lên/xuống né đòn thẳng)
+    if (Math.abs(att.y - def.y) > (m.depth || 34)) return;
+
     const hu = def.hurt();
     if (!hu) return;
     const hb = this.getHitbox(att, m);
     if (this.overlaps(hb, hu)) {
-      // Nếu đối thủ đang lách đầu Slip đúng thời điểm -> né trọn đòn đánh & kích hoạt phản công
       if (def.isSlipping() && att.move !== 'takedown') {
         if (!att.slipEvaded) {
           att.slipEvaded = true;
@@ -83,15 +86,15 @@ const Combat = {
 
   land(att, def, m, G, ground) {
     const gx = def.x;
-    const gy = def.floor + def.yOff - (ground ? 40 : 132);
+    const gy = def.y + def.yOff - (ground ? 40 : 132);
 
     if (att.move === 'takedown') {
       if ((def.guard && Math.random() < .48) || def.yOff < -10) {
         att.vx = -att.f * 200;
         att.cdT = .25;
-        G.emitFx({ type: 'pop', text: 'SPRAWL!', x: def.x, y: def.floor - 205, col: '#9fd0ff' });
+        G.emitFx({ type: 'pop', text: 'SPRAWL!', x: def.x, y: def.y - 205, col: '#9fd0ff' });
         G.emitFx({ type: 'snd', name: 'block' });
-        G.emitFx({ type: 'dust', x: def.x, y: def.floor, dir: att.f, count: 6 });
+        G.emitFx({ type: 'dust', x: def.x, y: def.y, dir: att.f, count: 6 });
         return;
       }
       G.takedown(att, def);
@@ -132,7 +135,7 @@ const Combat = {
 
     if (guard) {
       def.vx = att.f * m.push * .45;
-      G.emitFx({ type: 'pop', text: 'BLOCKED', x: def.x, y: def.floor - 200, col: '#9fd0ff' });
+      G.emitFx({ type: 'pop', text: 'BLOCKED', x: def.x, y: def.y - 200, col: '#9fd0ff' });
       return;
     }
 
@@ -143,7 +146,7 @@ const Combat = {
       type: 'pop',
       text: tag,
       x: def.x,
-      y: def.floor - 200,
+      y: def.y - 200,
       col: att.counterBonus ? '#38bdf8' : att.combo >= 3 ? '#ffd23f' : '#ffffff'
     });
 
