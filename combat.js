@@ -1,5 +1,5 @@
 'use strict';
-/* Dữ liệu đòn đánh, hitbox/hurtbox riêng biệt, startup/active/recovery, chống spam và phát sự kiện hiệu ứng. */
+/* Dữ liệu đòn đánh, hitbox/hurtbox, xử lý né Slip & phản công Counter. */
 const MOVES = {
   jab: {
     su: .075, ac: .06, rec: .13, cd: .045, dmg: 4.5, reach: 84, hy: 150, push: 100, st: 3.5, stun: .20, label: 'JAB',
@@ -23,13 +23,13 @@ const MOVES = {
   },
   knee: {
     su: .10, ac: .16, rec: .28, cd: .12, dmg: 11, reach: 80, hy: 105, push: 215, st: 13, stun: .38, label: 'JUMPING KNEE',
-    jump: 74, lunge: 310,
+    jump: 74, lunge: 325,
     wind: { lean: 0, thighF: .2 },
     hit:  { thighF: 1.65, shinF: .1, thighB: -.1, shinB: -.1, lean: .35, armF: .6, foreF: 2.3, armB: .7, foreB: 2.3 }
   },
   takedown: {
     su: .17, ac: .11, rec: .36, cd: .18, dmg: 3, reach: 76, hy: 100, push: 0, st: 14, stun: .30, label: 'TAKEDOWN',
-    lunge: 285,
+    lunge: 300,
     wind: { lean: .5, thighF: .9, shinF: .2, armF: .9, foreF: 1.5, armB: .9, foreB: 1.6 },
     hit:  { lean: .9, thighF: 1.0, shinF: .3, thighB: -.7, shinB: -.3, armF: 1.2, foreF: 1.4, armB: 1.2, foreB: 1.4 }
   },
@@ -68,6 +68,14 @@ const Combat = {
     if (!hu) return;
     const hb = this.getHitbox(att, m);
     if (this.overlaps(hb, hu)) {
+      // Nếu đối thủ đang lách đầu Slip đúng thời điểm -> né trọn đòn đánh & kích hoạt phản công
+      if (def.isSlipping() && att.move !== 'takedown') {
+        if (!att.slipEvaded) {
+          att.slipEvaded = true;
+          def.onSlipEvade(att, G);
+        }
+        return;
+      }
       att.hitDone = true;
       this.land(att, def, m, G, false);
     }
@@ -93,7 +101,8 @@ const Combat = {
     const guard = !ground && def.guard && def.state === 'idle';
     const comboScale = 1 + Math.min(att.combo, 5) * .05;
     const gasScale = att.sta < 15 ? .6 : 1;
-    let dmg = m.dmg * comboScale * gasScale;
+    const counterScale = att.counterBonus ? 1.25 : 1;
+    let dmg = m.dmg * comboScale * gasScale * counterScale;
     if (guard) dmg *= .28;
 
     def.hp = Math.max(0, def.hp - dmg);
@@ -127,12 +136,15 @@ const Combat = {
       return;
     }
 
+    const tag = att.counterBonus
+      ? 'COUNTER ' + m.label
+      : m.label + (att.combo >= 3 ? ' x' + att.combo : '');
     G.emitFx({
       type: 'pop',
-      text: m.label + (att.combo >= 3 ? ' x' + att.combo : ''),
+      text: tag,
       x: def.x,
       y: def.floor - 200,
-      col: att.combo >= 3 ? '#ffd23f' : '#ffffff'
+      col: att.counterBonus ? '#38bdf8' : att.combo >= 3 ? '#ffd23f' : '#ffffff'
     });
 
     def.acc += dmg;
@@ -143,7 +155,6 @@ const Combat = {
       return;
     }
 
-    // Đẩy lùi tăng dần khi combo dài để chống spam stun-lock vô hạn
     const antiSpamPush = 1 + Math.max(0, att.combo - 3) * .25;
 
     if (def.acc >= 24 || (att.move === 'upR' && def.hp < 40) || (att.move === 'knee' && def.acc >= 15)) {
