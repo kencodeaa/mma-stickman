@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stickman MMA – Octagon Fight</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <!-- MAIN MENU -->
+  <section id="menu" class="screen">
+    <h1>STICKMAN<span>MMA</span></h1>
+    <p class="sub">Octagon Fight · Offline AI &amp; Online Multiplayer</p>
+    <button class="accent" data-act="start">Player vs AI</button>
+    <button data-act="onlineMenu">Online Multiplayer</button>
+    <button data-act="local2p">Local 2 Players</button>
+    <button data-act="diff"></button>
+    <div class="row-btn">
+      <button class="small" data-act="howto">How to Play</button>
+      <button class="small" data-act="settings">Settings</button>
+    </div>
+  </section>
+
+  <!-- ONLINE MENU -->
+  <section id="online" class="screen">
+    <h2>Online Multiplayer</h2>
+    <p id="onlineConfigWarn" class="warn hidden"></p>
+    <div class="panel">
+      <label class="field">
+        <span>Tên võ sĩ</span>
+        <input id="playerName" type="text" maxlength="20" placeholder="Nhập tên của bạn">
+      </label>
+      <button class="accent" data-act="createRoom">Create Room</button>
+      <div class="divider">hoặc tham gia phòng có sẵn</div>
+      <div class="row">
+        <input id="roomCodeInput" type="text" maxlength="6" placeholder="MÃ PHÒNG (6 KÝ TỰ)">
+        <button class="small" data-act="joinRoom">Join Room</button>
+      </div>
+      <p id="onlineStatus" class="status-msg"></p>
+    </div>
+    <button data-act="back">Main Menu</button>
+  </section>
+
+  <!-- ONLINE LOBBY -->
+  <section id="lobby" class="screen">
+    <h2>Fight Lobby</h2>
+    <div class="code-box">
+      <span>MÃ PHÒNG:</span>
+      <strong id="lobbyCode" class="code-value">------</strong>
+      <button class="small" data-act="copycode">Copy</button>
+    </div>
+    <div class="slots">
+      <div class="slot p1">
+        <div class="slot-role">HOST · RED CORNER</div>
+        <div id="lobbyHostName" class="slot-name">---</div>
+        <div class="slot-badges">
+          <span id="lobbyHostStatus" class="badge off">Offline</span>
+          <span id="lobbyHostReady" class="badge wait">Not Ready</span>
+        </div>
+      </div>
+      <div class="slot p2">
+        <div class="slot-role">GUEST · BLUE CORNER</div>
+        <div id="lobbyGuestName" class="slot-name">Đang chờ đối thủ...</div>
+        <div class="slot-badges">
+          <span id="lobbyGuestStatus" class="badge off">Waiting</span>
+          <span id="lobbyGuestReady" class="badge wait">Not Ready</span>
+        </div>
+      </div>
+    </div>
+    <div id="lobbySettingsRow" class="row-btn">
+      <button class="small" data-act="rtime"></button>
+      <button class="small" data-act="rounds"></button>
+    </div>
+    <div class="row-btn">
+      <button id="readyBtn" class="accent" data-act="toggleReady">Ready</button>
+      <button id="startOnlineBtn" class="accent" data-act="startOnline" disabled>Start Match</button>
+    </div>
+    <p id="lobbyInfo" class="status-msg"></p>
+    <button class="danger" data-act="leaveOnline">Leave Room</button>
+  </section>
+
+  <!-- HOW TO PLAY -->
+  <section id="howto" class="screen">
+    <h2>How to Play</h2>
+    <div class="howto-grid">
+      <table>
+        <thead><tr><th colspan="2">Player 1 (mặc định)</th></tr></thead>
+        <tr><td>A / D</td><td>Di chuyển trái / phải (giữ lùi để đỡ, giữ tiến để chạy nhanh)</td></tr>
+        <tr><td>Left Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
+        <tr><td>J / K</td><td>Jab / Cross</td></tr>
+        <tr><td>I / L</td><td>Left / Right Uppercut</td></tr>
+        <tr><td>SPACE</td><td>Jumping Knee</td></tr>
+        <tr><td>S</td><td>Takedown (bấm liên tục A/D/S để thoát vật)</td></tr>
+      </table>
+      <table>
+        <thead><tr><th colspan="2">Player 2 (Local 2P / tùy chọn)</th></tr></thead>
+        <tr><td>← / →</td><td>Di chuyển trái / phải</td></tr>
+        <tr><td>Right Shift</td><td>Chạy nhanh tức thì (Sprint)</td></tr>
+        <tr><td>Numpad 1 / 2</td><td>Jab / Cross</td></tr>
+        <tr><td>Numpad 4 / 5</td><td>Left / Right Uppercut</td></tr>
+        <tr><td>↑</td><td>Jumping Knee</td></tr>
+        <tr><td>↓</td><td>Takedown / thoát vật</td></tr>
+      </table>
+    </div>
+    <p class="note">Khi đang đè trên (Ground &amp; Pound): bấm phím đánh để đấm. Đánh trúng để nối combo. Stamina dưới 15% sẽ bị GASSED (chậm &amp; yếu). Ngã 3 lần trong trận là TKO. Có thể đổi phím trong Settings → Key Bindings.</p>
+    <button data-act="back">Back</button>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings" class="screen">
+    <h2>Settings</h2>
+    <button data-act="diff"></button>
+    <button data-act="sound"></button>
+    <button data-act="music"></button>
+    <button data-act="rtime"></button>
+    <button data-act="rounds"></button>
+    <button data-act="keybinds">Key Bindings</button>
+    <button data-act="back">Back</button>
+  </section>
+
+  <!-- KEY BINDINGS -->
+  <section id="keybinds" class="screen">
+    <h2>Key Bindings</h2>
+    <div class="kb-tabs">
+      <button id="kbTabP1" class="small active" data-act="kbP1">Player 1</button>
+      <button id="kbTabP2" class="small" data-act="kbP2">Player 2</button>
+    </div>
+    <div id="kbList" class="kb-list"></div>
+    <div class="row-btn">
+      <button class="small danger" data-act="kbReset">Reset Default</button>
+      <button class="small" data-act="settings">Done</button>
+    </div>
+  </section>
+
+  <!-- PAUSE / MATCH MENU -->
+  <section id="pause" class="screen">
+    <h2 id="pauseTitle">PAUSED</h2>
+    <button class="accent" data-act="resume">Resume</button>
+    <button id="pauseRestartBtn" data-act="restart">Restart Match</button>
+    <button data-act="sound"></button>
+    <button class="danger" data-act="surrender">Surrender</button>
+    <button id="pauseLeaveBtn" class="danger hidden" data-act="leaveOnline">Leave Room</button>
+    <button id="pauseMenuBtn" data-act="tomenu">Main Menu</button>
+  </section>
+
+  <!-- CONFIRM DIALOG -->
+  <section id="confirm" class="screen">
+    <p id="ctext"></p>
+    <div class="row-btn">
+      <button class="danger" data-act="yes">Confirm</button>
+      <button data-act="no">Cancel</button>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="result" class="screen">
+    <h2 id="rtitle"></h2>
+    <p class="sub" id="rsub"></p>
+    <p id="rOnlineMsg" class="status-msg"></p>
+    <button id="rematchBtn" class="accent" data-act="rematch">Rematch</button>
+    <button id="toLobbyBtn" class="hidden" data-act="tolobby">Back to Lobby</button>
+    <button data-act="tomenu">Main Menu</button>
+  </section>
+
+  <!-- RECONNECT OVERLAY -->
+  <div id="netoverlay" class="net-overlay hidden">
+    <div class="net-box">
+      <h3 id="netOverlayTitle">RECONNECTING</h3>
+      <p id="netOverlayDesc">Đang chờ kết nối lại...</p>
+      <button class="small danger" data-act="leaveOnline">Leave Room</button>
+    </div>
+  </div>
+</div>
+
+<!-- Supabase SDK: nếu mất mạng, chế độ Player vs AI vẫn chạy bình thường -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="audio.js"></script>
+<script src="arena.js"></script>
+<script src="combat.js"></script>
+<script src="fighter.js"></script>
+<script src="ai.js"></script>
+<script src="supabase.js"></script>
+<script src="multiplayer.js"></script>
+<script src="ui.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
